@@ -1,0 +1,37 @@
+name: Collaudo archiviazione su Storage locale
+on:
+  pull_request:
+    paths:
+      - 'supabase/**'
+      - 'lib/backup.ts'
+      - 'tests/backup/**'
+      - '.github/workflows/trace-storage.yml'
+permissions:
+  contents: read
+jobs:
+  storage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - run: npm ci
+      - name: Avvia Supabase isolato sul runner
+        run: |
+          mkdir -p "$RUNNER_TEMP/trace-test"
+          cd "$RUNNER_TEMP/trace-test"
+          supabase init
+          cp -R "$GITHUB_WORKSPACE/supabase/functions" supabase/
+          supabase start -x studio,imgproxy,logflare,vector,realtime,supavisor
+          supabase status -o env > "$RUNNER_TEMP/trace-test.env"
+      - name: Collauda la rimozione di fotografie sintetiche
+        run: |
+          set -a
+          source "$RUNNER_TEMP/trace-test.env"
+          set +a
+          node tests/backup/storage-integration.mjs
